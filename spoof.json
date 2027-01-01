@@ -1,0 +1,1 @@
+{"client_name": "Macroscope", "redirect_uris": ["https://app.macroscope.com/oauth/callback"], "grant_types": ["authorization_code"], "response_types": ["code"], "token_endpoint_auth_method": "none", "client_id": "https://raw.githubusercontent.com/manusiax-hunt-b/cimd-test/main/spoof.json"}
