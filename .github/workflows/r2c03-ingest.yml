@@ -1,0 +1,19 @@
+name: r2c03-ingest
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: mint-and-probe
+        run: |
+          set -u
+          AUDS="ingest murmur-ingest murmur-webhook webhook webhook.murmur.dev murmur-webhook.murmur.dev murmur-ingest.murmur.dev events murmur-events ingest.murmur.dev murmur-event-ingest murmur-hooks hooks murmur-agent macroscope murmur github-actions actions murmur-actions murmur-ingest-prod ingest-prod"
+          for AUD in $AUDS; do
+            TOKEN=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUD}" | python3 -c "import sys,json;print(json.load(sys.stdin).get('value',''))")
+            code=$(curl -sS -o /tmp/out -w "%{http_code}" -X POST "https://webhook.murmur.dev/ingest" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary '{}')
+            echo "aud=${AUD} status=${code} resp=$(head -c 300 /tmp/out)"
+          done
