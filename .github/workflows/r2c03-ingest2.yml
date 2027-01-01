@@ -1,0 +1,23 @@
+name: r2c03-ingest2
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: probe-bodies
+        run: |
+          set -u
+          TOKEN=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=murmur-webhook" | python3 -c "import sys,json;print(json.load(sys.stdin).get('value',''))")
+          echo "token_len=${#TOKEN}"
+          echo "$TOKEN" > /tmp/tok
+          for B in             '{"event_name":"ping"}'             '{"event_name":"push"}'             '{"event_name":"push","payload":{}}'             '{"event_name":"push","payload":{"repository":{"full_name":"manusiax-hunt-b/cimd-test"}}}'             '{"event_name":"push","payload":{"repository":{"full_name":"prassoai/macroscope"}}}'             '{"event_name":"pull_request","payload":{"action":"opened","repository":{"full_name":"manusiax-hunt-b/cimd-test"}}}'             '{"event_name":"x","payload":{}}'             '{"event_name":"ping","payload":{"zen":"test"}}' ; do
+            code=$(curl -sS -o /tmp/out -w "%{http_code}" -X POST "https://webhook.murmur.dev/ingest" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" --data-binary "$B")
+            echo "BODY=$B status=$code resp=$(head -c 400 /tmp/out)"
+          done
+          echo "--- headers variant ---"
+          code=$(curl -sS -o /tmp/out -w "%{http_code}" -X POST "https://webhook.murmur.dev/ingest" -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/json" -H "X-GitHub-Event: push" -H "X-GitHub-Delivery: 00000000-0000-0000-0000-000000000000" --data-binary '{"ref":"refs/heads/main"}')
+          echo "hdrstatus=$code resp=$(head -c 400 /tmp/out)"
