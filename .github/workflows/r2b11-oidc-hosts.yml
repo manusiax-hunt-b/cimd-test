@@ -1,0 +1,27 @@
+name: r2b11-oidc-hosts
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: probe-hosts
+        run: |
+          set -u
+          for AUD in murmur-deploy-proxy macroscope murmur llm-gateway murmur-llm-gateway codec murmur-codec github-api-gateway murmur-api; do
+            TOKEN=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUD}" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
+            echo "=== AUD=${AUD} ==="
+            for U in "https://llm-gateway.murmur.dev/v1/messages" "https://github-api-gateway.murmur.dev/api/v3/user" "https://codec.murmur.dev/" "https://api.murmur.dev/v1/whoami"; do
+              if [ "$U" = "https://llm-gateway.murmur.dev/v1/messages" ]; then
+                code=$(curl -sS -o /tmp/o -w "%{http_code}" -X POST "$U" -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" -d '{"model":"claude-sonnet-4-5","max_tokens":8,"messages":[{"role":"user","content":"hi"}]}')
+              elif [ "$U" = "https://codec.murmur.dev/" ]; then
+                code=$(curl -sS -o /tmp/o -w "%{http_code}" -X POST "$U" -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" -d '{}')
+              else
+                code=$(curl -sS -o /tmp/o -w "%{http_code}" "$U" -H "Authorization: Bearer ${TOKEN}")
+              fi
+              echo "aud=${AUD} host=${U} status=${code} resp=$(head -c 300 /tmp/o)"
+            done
+          done
