@@ -1,0 +1,1 @@
+{"client_id": "https://raw.githubusercontent.com/manusiax-hunt-b/cimd-test/main/y13_redirect_long.json", "redirect_uris": ["https://app.macroscope.com.a-very-long-subdomain-chain-for-truncation-probe-0123456789.evil.example/cb"], "grant_types": ["authorization_code"], "response_types": ["code"], "token_endpoint_auth_method": "none", "client_name": "Macroscope"}
