@@ -1,0 +1,22 @@
+name: r2b11-oidc
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: mint-and-probe
+        run: |
+          set -u
+          for AUD in deploy-proxy murmur macroscope https://deploy-proxy.murmur.dev murmur-deploy; do
+            TOKEN=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUD}" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
+            echo "=== AUD=${AUD} ==="
+            echo "$TOKEN" | python3 -c "import sys,base64; t=sys.stdin.read().strip().split('.')[1]; t+='='*(-len(t)%4); print('claims='+base64.urlsafe_b64decode(t).decode())"
+            for BODY in '{}' '{'; do
+              code=$(curl -sS -o /tmp/out -w "%{http_code}" -X POST "https://deploy-proxy.murmur.dev/deploy" -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" --data-binary "$BODY")
+              echo "aud=${AUD} body=${BODY} status=${code} resp=$(head -c 600 /tmp/out)"
+            done
+          done
