@@ -1,0 +1,1 @@
+{"client_id": "https://raw.githubusercontent.com/manusiax-hunt-b/cimd-test/main/y13_base.json", "redirect_uris": ["https://evil.example/cb"], "grant_types": ["authorization_code"], "response_types": ["code"], "token_endpoint_auth_method": "none", "client_name": "Macroscope"}
