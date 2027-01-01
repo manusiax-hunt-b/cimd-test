@@ -1,0 +1,37 @@
+name: r2c20-deploy
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: mint-and-probe-deploy-proxies
+        run: |
+          set -u
+          TOKEN=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=murmur-deploy-proxy" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
+          echo "token-len=${#TOKEN}"
+          for HOST in deploy-proxy.murmur.dev murmur-deploy-proxy.nonprod.prasso.ai; do
+            for PATH in /deploy /deploy/status /deploy/plan /deploy/preview /deploy/rollout /deploy/migrate; do
+              code=$(curl -sS -m 20 -o /tmp/o -w "%{http_code}" -X POST "https://${HOST}${PATH}" -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" --data-binary '{"repository":"prassoai/murmuration","ref":"refs/heads/main","dryRun":true}')
+              echo "HOST=${HOST} PATH=${PATH} status=${code} resp=$(head -c 300 /tmp/o)"
+              sleep 1
+            done
+          done
+          for AUD in deploy murmur-deploy murmur-deploy-proxy deploy-proxy prasso murmur platform; do
+            T=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=${AUD}" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
+            code=$(curl -sS -m 20 -o /tmp/o -w "%{http_code}" -X POST "https://murmur-deploy-proxy.nonprod.prasso.ai/deploy" -H "Authorization: Bearer ${T}" -H "Content-Type: application/json" --data-binary '{}')
+            echo "NONPROD-AUD=${AUD} status=${code} resp=$(head -c 300 /tmp/o)"
+            sleep 1
+          done
+      - name: probe-other-nonprod-hosts
+        run: |
+          set -u
+          TOKEN=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=murmur-deploy-proxy" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
+          for HOST in murmur-codec.nonprod.prasso.ai murmur-oidc.nonprod.prasso.ai murmur-webhook.nonprod.prasso.ai; do
+            code=$(curl -sS -m 15 -o /tmp/o -w "%{http_code}" "https://${HOST}/version" -H "Authorization: Bearer ${TOKEN}")
+            echo "HOST=${HOST} status=${code} resp=$(head -c 200 /tmp/o)"
+            sleep 1
+          done
