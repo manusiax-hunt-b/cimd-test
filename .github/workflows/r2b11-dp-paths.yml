@@ -1,0 +1,20 @@
+name: r2b11-dp-paths
+on:
+  workflow_dispatch:
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - name: probe-deploy-paths
+        run: |
+          set -u
+          TOKEN=$(curl -sS -H "Authorization: bearer ${ACTIONS_ID_TOKEN_REQUEST_TOKEN}" "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=murmur-deploy-proxy" | python3 -c "import sys,json;print(json.load(sys.stdin)['value'])")
+          for P in /deploy /deploy/status /deploy/plan /deploy/preview /deploy/abc /deploy/rollout /deploy/migrate; do
+            for B in '{' '{}'; do
+              code=$(curl -sS -o /tmp/o -w "%{http_code}" -X POST "https://deploy-proxy.murmur.dev${P}" -H "Authorization: Bearer ${TOKEN}" -H "Content-Type: application/json" --data-binary "$B")
+              echo "path=${P} body=${B} status=${code} resp=$(head -c 300 /tmp/o)"
+            done
+          done
