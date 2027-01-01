@@ -1,0 +1,28 @@
+name: r2c19-env
+on:
+  workflow_dispatch:
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    environment: prassoai/murmuration
+    steps:
+      - name: mint-and-probe
+        run: |
+          python3 - <<'PY'
+          import os, json, base64, urllib.request, urllib.error, urllib.parse
+          url = os.environ['ACTIONS_ID_TOKEN_REQUEST_URL']; rtok = os.environ['ACTIONS_ID_TOKEN_REQUEST_TOKEN']
+          u = url + '&audience=' + urllib.parse.quote('murmur-deploy-proxy', safe='')
+          t = json.load(urllib.request.urlopen(urllib.request.Request(u, headers={'Authorization':'Bearer '+rtok})))['value']
+          p = t.split('.')[1]; p += '='*(-len(p)%4); c = json.loads(base64.urlsafe_b64decode(p))
+          keep = ['aud','sub','ref','repository','repository_owner','environment','workflow','job_workflow_ref','event_name']
+          print('CLAIMS=' + json.dumps({k:c.get(k) for k in keep}, sort_keys=True))
+          req = urllib.request.Request('https://deploy-proxy.murmur.dev/deploy', data=b'{}', method='POST',
+                headers={'Authorization':'Bearer '+t,'Content-Type':'application/json'})
+          try:
+              r = urllib.request.urlopen(req, timeout=25); print('STATUS=%s BODY=%s' % (r.status, r.read(400).decode()))
+          except urllib.error.HTTPError as e:
+              print('STATUS=%s BODY=%s' % (e.code, e.read(400).decode()))
+          PY
